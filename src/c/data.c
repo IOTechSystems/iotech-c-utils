@@ -17,6 +17,9 @@
   #define cpu_relax() _mm_pause()
 #elif defined(__aarch64__) || defined(__arm__)
   #define cpu_relax() __asm__ __volatile__("yield" ::: "memory")
+#elif defined(__riscv)
+  // Encoding of the pause instruction, a no-op on processors without the Zihintpause extension
+  #define cpu_relax() __asm__ __volatile__(".insn i 0x0F, 0, x0, x0, 0x010" ::: "memory")
 #endif
 
 #ifdef NDEBUG

@@ -29,15 +29,6 @@ set (IOT_BUILD_SHARED ON CACHE BOOL "Build shared libraries")
 set (IOT_BUILD_EXES ON CACHE BOOL "Build executables")
 set (IOT_BUILD_DOCS ON CACHE BOOL "Build docs")
 
-set (IOT_HAS_XML ${IOT_BUILD_XML})
-set (IOT_HAS_YAML ${IOT_BUILD_YAML})
-set (IOT_HAS_CBOR ${IOT_BUILD_CBOR})
-
-# Write iot/defs.h with version and build options (IOT_HAS_XXX)
-
-file (REMOVE "${CMAKE_SOURCE_DIR}/../include/iot/defs.h")
-configure_file ("${CMAKE_SOURCE_DIR}/c/defs.h.in" "${CMAKE_SOURCE_DIR}/../include/iot/defs.h")
-
 # Configure for different target systems
 
 if (CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|amd64|AMD64")
@@ -141,6 +132,15 @@ else ()
   endif ()
 endif ()
 message (STATUS "IOT ${IOT_DOT_VERSION} for ${CMAKE_SYSTEM_NAME} ${OS_ARCH} ${LINUX_SYS}")
+
+# Write iot/defs.h with version and build options (IOT_HAS_XXX), once the target system has set the options
+
+set (IOT_HAS_XML ${IOT_BUILD_XML})
+set (IOT_HAS_YAML ${IOT_BUILD_YAML})
+set (IOT_HAS_CBOR ${IOT_BUILD_CBOR})
+
+file (REMOVE "${CMAKE_SOURCE_DIR}/../include/iot/defs.h")
+configure_file ("${CMAKE_SOURCE_DIR}/c/defs.h.in" "${CMAKE_SOURCE_DIR}/../include/iot/defs.h")
 
 # Build modules
 
