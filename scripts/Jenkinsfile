@@ -94,6 +94,11 @@ def metricsStage (systems, arch)
   {
     publishAdvancedMetrics ('ubuntu-26.04', arch)
   }
+  if ("${sys}" == 'yocto-riscv')
+  {
+    // Unit tests are run in the target machine (QEMU), the runner does not fail on a failed test so the results are checked here
+    junit (testResults: "${arch}/yocto-riscv/release/junit-Results.xml")
+  }
   if ("${archive}" == 'Release')
   {
     publishQuality (systems, arch);

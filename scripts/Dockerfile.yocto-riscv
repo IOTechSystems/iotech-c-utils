@@ -1,4 +1,4 @@
-FROM iotechsys/riscv-yocto-builder:26.12
+FROM iotechsys/riscv-yocto-builder:26.12-vm
 ENV SYSTEM="riscv"
 LABEL MAINTAINER="IOTech <support@iotechsys.com>"
 ENV DEBIAN_FRONTEND=noninteractive
@@ -13,4 +13,4 @@ COPY scripts /iotech-iot/scripts/
 COPY sonar-project.properties /iotech-iot/
 COPY .git /iotech-iot/.git/
 WORKDIR /iotech-iot
-ENTRYPOINT ["/iotech-iot/scripts/wrapper.sh", "/iotech-iot/scripts/riscv.sh"]
+ENTRYPOINT ["/iotech-iot/scripts/wrapper.sh", "/iotech-iot/scripts/riscv.sh", "-utest"]
