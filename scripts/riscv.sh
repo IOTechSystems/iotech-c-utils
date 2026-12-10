@@ -3,10 +3,26 @@ set -e -x
 
 ROOT=$(dirname $(dirname $(readlink -f $0)))
 BROOT=${ROOT}/x86_64
-VER=$(cat ${ROOT}/VERSION)
+VER=$(cut -d . -f 1,2,3 < ${ROOT}/VERSION)
 PKG_VER=$(cut -d . -f 1,2 < ${ROOT}/VERSION)
 OS_ARCH=`dpkg --print-architecture`
 SYS_NAME=Linux
+UTEST=false
+
+# Process arguments
+
+while [ $# -gt 0 ]
+do
+  case $1 in
+    -utest)
+      UTEST=true
+      shift 1
+    ;;
+    *)
+      shift 1
+    ;;
+  esac
+done
 
 case "${TARGET}" in
   riscv64-oe)
@@ -74,3 +90,18 @@ fpm -s dir -t deb -n iotech-iot-${TARGET}-${PKG_VER}-dbg -v "${VER}" \
   --vendor "IOTech" --maintainer "IOTech Support <support@iotechsys.com>" \
   --depends cmake --depends make
 rm *.tar.gz
+
+# Unit tests. These cannot run on the build host, so are run in the target machine of the SDK image
+# (riscv-yocto-builder -vm image), which riscv-vm boots under QEMU. The built files are copied to the
+# same path in the machine and the results, which the runner writes there, are copied back for Jenkins.
+
+if [ "${UTEST}" = "true" ]
+then
+  riscv-vm start ${TARGET}
+  riscv-vm copy ${BROOT}/release/c
+  UTEST_RET=0
+  riscv-vm run "cd ${BROOT}/release && c/utests/runner/runner -a -j && c/tests/map/map_test && c/tests/schedule/schedule_test" || UTEST_RET=$?
+  riscv-vm run cat ${BROOT}/release/junit-Results.xml > ${BROOT}/release/junit-Results.xml || UTEST_RET=$?
+  riscv-vm stop
+  exit ${UTEST_RET}
+fi
