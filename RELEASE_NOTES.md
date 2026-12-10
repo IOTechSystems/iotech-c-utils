@@ -161,3 +161,4 @@
 - Added function `iot_logger_get_level` to get the level of a logger, excluding chained loggers (the logger `level` member is the effective level, including chained loggers)
 - All Linux packages (APK, DEB and RPM) now depend on libatomic, which libiot is linked against
 - Fixed build and packaging for RISC-V (Yocto `riscv64-oe` and `riscv32-oe`), which now use the `iotechsys/riscv-yocto-builder:26.12` SDK image
+- YAML support (`iot_data_from_yaml`) is now built for RISC-V, so the RISC-V library is linked against libyaml, which the 26.12 SDK image provides
