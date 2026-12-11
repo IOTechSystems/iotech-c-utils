@@ -222,7 +222,7 @@ def publishDebs (arch)
   def debs_x86 = ['debian-13','debian-12']
   def deb_lists = [x86_64: debs_x86_64, arm64: debs_arm64, arm32: debs_arm32, x86: debs_x86]
   def deb_archs = [x86_64: 'amd64', arm64: 'arm64', arm32: 'armhf', x86: 'i386']
-  def deb_name = ['ubuntu-26.04':'resolute','ubuntu-24.04':'noble','ubuntu-22.04':'jammy','debian-13':'trixie','debian-12':'bookworm','yocto-riscv':'jammy']
+  def deb_name = ['ubuntu-26.04':'resolute','ubuntu-24.04':'noble','ubuntu-22.04':'jammy','debian-13':'trixie','debian-12':'bookworm','yocto-riscv':'resolute']
   def debs = deb_lists[arch]
   def sys = getSystemParam ()
   def archive = getArchiveParam ()
