@@ -673,6 +673,8 @@ static void cunit_scheduler_abort_callback (void)
   iot_scheduler_start (scheduler);
   iot_wait_msecs (300u);
   iot_scheduler_stop (scheduler);
+  // Stop does not wait for the scheduler thread, which may be between the abort callback and counting the drop
+  for (int i = 0; i < 100 && atomic_load (&abort_count) != iot_schedule_dropped (sched); i++) iot_wait_msecs (10u);
   CU_ASSERT (atomic_load (&abort_count) > 1u)
   CU_ASSERT (atomic_load (&abort_count) == iot_schedule_dropped (sched))
   pthread_mutex_unlock (&mutex);
