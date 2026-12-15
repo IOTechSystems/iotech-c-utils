@@ -165,3 +165,5 @@
 - Fixed build and packaging for RISC-V (Yocto `riscv64-oe` and `riscv32-oe`), which now use the `iotechsys/riscv-yocto-builder:26.12` SDK image
 - YAML support (`iot_data_from_yaml`) is now built for RISC-V, so the RISC-V library is linked against libyaml, which the 26.12 SDK image provides
 - Repeating schedules now run at a fixed rate: each run is due one period after the previous run was due, rather than one period after the scheduler thread woke up, so the scheduler's wake up delay no longer accumulates (previously a 50 ms schedule ran about every 50.1 ms). A schedule a period or more behind skips the runs it missed, keeping its phase, rather than running them in a burst
+
+## Version 1.7.2
