@@ -163,6 +163,16 @@ static inline uint64_t iot_scheduler_time (void)
   return ((uint64_t) ts.tv_sec * IOT_BILLION) + (uint64_t) ts.tv_nsec;
 }
 
+/* Next start of a repeating schedule whose last run was due at `due`: a period later, or, when that has already passed,
+   the first time on the same grid after `now` (the missed runs are skipped, not run in a burst) */
+static inline uint64_t iot_schedule_next_start (uint64_t due, uint64_t period, uint64_t now)
+{
+  uint64_t next = due + period;
+  if (period == 0u) return now;
+  if (next <= now) next += ((now - next) / period + 1u) * period;
+  return next;
+}
+
 static inline void nsToTimespec (uint64_t ns, struct timespec * ts)
 {
   ts->tv_sec = (time_t) IOT_NS_TO_SEC (ns);
@@ -225,6 +235,7 @@ static void * iot_scheduler_thread (void * arg)
     if (current && current->start < iot_scheduler_time ()) // If a schedule and ready to run
     {
       bool valid_current = current->scheduled;
+      uint64_t const due = current->start; // When this run was due: the next one is due a period later (fixed rate)
       if (atomic_load (&current->concurrent) || (atomic_load (&current->refs) == 1u)) // Check for concurrent execution
       {
         iot_schedule_add_ref (current);
@@ -285,8 +296,9 @@ static void * iot_scheduler_thread (void * arg)
 
       if (valid_current)
       {
-        /* Recalculate the next start time for the schedule */
-        next = current->period + iot_scheduler_time ();
+        /* Fixed rate: the next run is due a period after this one was due, so the time the scheduler takes to wake up
+           does not add to every period. A schedule that is a period or more behind skips the runs it missed, keeping its phase. */
+        next = iot_schedule_next_start (due, current->period, iot_scheduler_time ());
 
         if ((current->repeat > 0u) && (--(current->repeat) == 0u)) // Last repetition
         {

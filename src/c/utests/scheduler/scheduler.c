@@ -765,6 +765,31 @@ static void cunit_scheduler_free_join (void)
   pthread_key_delete (join_key);
 }
 
+/* A repeating schedule keeps its rate: each run is due a period after the last was due, so the scheduler's wake-up time does not
+   add to every period (with 1 ms periods a 50 us wake-up would otherwise lose about 5 % of the runs) */
+static void cunit_scheduler_fixed_rate (void)
+{
+  iot_threadpool_t *pool = iot_threadpool_alloc (2u, 0u, IOT_THREAD_NO_PRIORITY, IOT_THREAD_NO_AFFINITY, logger);
+  iot_scheduler_t *scheduler = iot_scheduler_alloc (IOT_THREAD_NO_PRIORITY, IOT_THREAD_NO_AFFINITY, logger);
+  CU_ASSERT (scheduler != NULL)
+
+  reset_counters ();
+  iot_schedule_t *sched1 = iot_schedule_create (scheduler, do_work4, NULL, NULL, IOT_MS_TO_NS (1u), 0u, 0u, pool, IOT_THREAD_NO_PRIORITY);
+  CU_ASSERT (iot_schedule_add (scheduler, sched1))
+  iot_threadpool_start (pool);
+  uint64_t start = iot_time_nsecs ();
+  iot_scheduler_start (scheduler);
+  iot_wait_secs (2u);
+  iot_scheduler_stop (scheduler);
+  uint64_t expected = (iot_time_nsecs () - start) / IOT_MS_TO_NS (1u);
+  uint32_t runs = atomic_load (&sum_test);
+  CU_ASSERT (runs >= expected * 98u / 100u) // Runs late or skipped on a busy machine are tolerated, a drift of every period is not
+  CU_ASSERT (runs <= expected + 1u)         // and missed runs are skipped, not run in a burst
+
+  iot_threadpool_free (pool);
+  iot_scheduler_free (scheduler);
+}
+
 static void cunit_scheduler_config (void)
 {
   // Scheduler and thread pool created from configuration, using configured logger
@@ -820,4 +845,5 @@ extern void cunit_scheduler_test_init (void)
   CU_add_test (suite, "scheduler_reset_unscheduled", cunit_scheduler_reset_unscheduled);
   CU_add_test (suite, "scheduler_free_join", cunit_scheduler_free_join);
   CU_add_test (suite, "scheduler_config", cunit_scheduler_config);
+  CU_add_test (suite, "scheduler_fixed_rate", cunit_scheduler_fixed_rate);
 }
