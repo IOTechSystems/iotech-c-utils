@@ -765,6 +765,77 @@ static void cunit_scheduler_free_join (void)
   pthread_key_delete (join_key);
 }
 
+/* A repeating schedule keeps its rate: each run is due a period after the last was due, so the scheduler's wake-up time does not
+   add to every period (with 1 ms periods a 50 us wake-up would otherwise lose about 5 % of the runs). A sync schedule runs on the
+   scheduler thread, so the count depends on the scheduler alone, not on a threadpool's hand-over. */
+static void cunit_scheduler_fixed_rate (void)
+{
+  iot_scheduler_t *scheduler = iot_scheduler_alloc (IOT_THREAD_NO_PRIORITY, IOT_THREAD_NO_AFFINITY, logger);
+  CU_ASSERT (scheduler != NULL)
+
+  reset_counters ();
+  iot_schedule_t *sched1 = iot_schedule_create (scheduler, do_work4, NULL, NULL, IOT_MS_TO_NS (1u), 0u, 0u, NULL, IOT_THREAD_NO_PRIORITY);
+  CU_ASSERT (iot_schedule_set_sync (sched1, true))
+  CU_ASSERT (iot_schedule_add (scheduler, sched1))
+  uint64_t start = iot_time_nsecs ();
+  iot_scheduler_start (scheduler);
+  iot_wait_secs (2u);
+  iot_scheduler_stop (scheduler);
+  uint64_t expected = (iot_time_nsecs () - start) / IOT_MS_TO_NS (1u);
+  uint32_t runs = atomic_load (&sum_test);
+  CU_ASSERT (runs >= expected * 98u / 100u) // Runs late or skipped on a busy machine are tolerated, a drift of every period is not
+  CU_ASSERT (runs <= expected + 1u)
+
+  iot_scheduler_free (scheduler);
+}
+
+#define SKIP_PERIOD_MS 10u
+#define SKIP_STALL_RUN 5u   // The run that stalls
+#define SKIP_STALL_MS 35u   // Stall of 3.5 periods: the 3 runs due in it are missed, and resuming off the grid would be half a period out
+#define SKIP_MAX_RUNS 256u
+static uint64_t skip_times[SKIP_MAX_RUNS];
+static _Atomic uint32_t skip_runs;
+
+static void * do_record_stall (void * in)
+{
+  (void) in;
+  uint32_t n = atomic_fetch_add (&skip_runs, 1u);
+  if (n < SKIP_MAX_RUNS) skip_times[n] = iot_time_nsecs ();
+  if (n == SKIP_STALL_RUN) iot_wait_msecs (SKIP_STALL_MS);
+  return NULL;
+}
+
+/* A schedule that falls behind skips the runs it missed, rather than running them in a burst when it catches up, and keeps its phase */
+static void cunit_scheduler_skip_missed (void)
+{
+  iot_scheduler_t *scheduler = iot_scheduler_alloc (IOT_THREAD_NO_PRIORITY, IOT_THREAD_NO_AFFINITY, logger);
+  CU_ASSERT (scheduler != NULL)
+
+  atomic_store (&skip_runs, 0u);
+  iot_schedule_t *sched1 = iot_schedule_create (scheduler, do_record_stall, NULL, NULL, IOT_MS_TO_NS (SKIP_PERIOD_MS), 0u, 0u, NULL, IOT_THREAD_NO_PRIORITY);
+  CU_ASSERT (iot_schedule_set_sync (sched1, true)) // Runs on the scheduler thread, so the stall holds up the schedule itself
+  CU_ASSERT (iot_schedule_add (scheduler, sched1))
+  iot_scheduler_start (scheduler);
+  iot_wait_msecs (500u);
+  iot_scheduler_stop (scheduler);
+  uint32_t runs = atomic_load (&skip_runs);
+  CU_ASSERT_FATAL (runs > SKIP_STALL_RUN + 2u && runs <= SKIP_MAX_RUNS)
+
+  uint64_t period = IOT_MS_TO_NS (SKIP_PERIOD_MS);
+  uint64_t elapsed = skip_times[runs - 1u] - skip_times[0];
+  uint64_t expected = elapsed / period + 1u;                   // Runs due from the first to the last, had none been missed
+  CU_ASSERT (runs <= expected - 2u)                           // The runs due during the stall were not run later
+  CU_ASSERT (runs >= (expected - 4u) * 90u / 100u)
+  for (uint32_t i = SKIP_STALL_RUN + 1u; i < runs; i++)
+  {
+    CU_ASSERT (skip_times[i] - skip_times[i - 1u] >= period / 2u) // No burst after the stall
+  }
+  uint64_t offset = (skip_times[SKIP_STALL_RUN + 1u] - skip_times[SKIP_STALL_RUN]) % period; // The first run after the stall is on the grid:
+  CU_ASSERT (offset < period / 5u || offset > period * 4u / 5u)                              // whole periods after the stalled run
+
+  iot_scheduler_free (scheduler);
+}
+
 static void cunit_scheduler_config (void)
 {
   // Scheduler and thread pool created from configuration, using configured logger
@@ -820,4 +891,6 @@ extern void cunit_scheduler_test_init (void)
   CU_add_test (suite, "scheduler_reset_unscheduled", cunit_scheduler_reset_unscheduled);
   CU_add_test (suite, "scheduler_free_join", cunit_scheduler_free_join);
   CU_add_test (suite, "scheduler_config", cunit_scheduler_config);
+  CU_add_test (suite, "scheduler_fixed_rate", cunit_scheduler_fixed_rate);
+  CU_add_test (suite, "scheduler_skip_missed", cunit_scheduler_skip_missed);
 }
